@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Property, Booking } from '../types';
+import { Property, Booking, BookingAutomationResult } from '../types';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { syncBookingToUnitCalendar } from '../services/workspaceApi';
+import { syncBookingToUnitCalendar, sendGmailMessage } from '../services/workspaceApi';
+import { triggerBookingAutomation } from '../services/opsApi';
 import { 
   X, 
   KeyRound, 
@@ -13,7 +14,9 @@ import {
   Info,
   CalendarDays,
   Loader2,
-  ExternalLink
+  ExternalLink,
+  Mail,
+  ClipboardCheck
 } from 'lucide-react';
 
 interface BookingModalProps {
@@ -44,6 +47,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
   const [syncingToCalendar, setSyncingToCalendar] = useState(false);
   const [calendarEventUrl, setCalendarEventUrl] = useState<string | null>(null);
+  const [automationResult, setAutomationResult] = useState<BookingAutomationResult | null>(null);
+  const [previewEmailTab, setPreviewEmailTab] = useState<'guest' | 'owner'>('guest');
+  const [sendingDualEmails, setSendingDualEmails] = useState(false);
+  const [dualEmailsSent, setDualEmailsSent] = useState(false);
 
   // Calculate nights
   const dIn = new Date(checkIn);
@@ -57,41 +64,94 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const taxes = Math.round((basePrice + cleaningFee) * ocTaxRate);
   const totalPrice = basePrice + cleaningFee + taxes;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guestName || !guestEmail || !guestPhone) return;
 
     setIsSubmitting(true);
 
-    setTimeout(() => {
-      // Generate unique 4-digit smart door code from guest phone or random
-      const phoneDigits = guestPhone.replace(/\D/g, '').slice(-4) || '8492';
-      const smartDoorCode = `${phoneDigits}#`;
+    // Generate unique 4-digit smart door code from guest phone or random
+    const phoneDigits = guestPhone.replace(/\D/g, '').slice(-4) || '8492';
+    const smartDoorCode = `${phoneDigits}#`;
 
-      const newBooking: Booking = {
-        id: `BK-${Math.floor(1000 + Math.random() * 9000)}`,
-        propertyId: property.id,
-        propertyName: property.title,
-        guestName,
-        guestEmail,
-        guestPhone,
-        checkIn,
-        checkOut,
-        guestsCount,
-        totalPrice,
-        channel: 'Direct (OC Rental Pro)',
-        status: 'Confirmed',
-        paymentStatus: 'Paid',
-        smartDoorCode,
-        turnoverCleaningStatus: 'Pending',
-        notes,
-        createdAt: new Date().toISOString(),
-      };
+    const newBooking: Booking = {
+      id: `BK-${Math.floor(1000 + Math.random() * 9000)}`,
+      propertyId: property.id,
+      propertyName: property.title,
+      guestName,
+      guestEmail,
+      guestPhone,
+      checkIn,
+      checkOut,
+      guestsCount,
+      totalPrice,
+      channel: 'Direct (OC Rental Pro)',
+      status: 'Confirmed',
+      paymentStatus: 'Paid',
+      smartDoorCode,
+      turnoverCleaningStatus: 'Pending',
+      notes,
+      createdAt: new Date().toISOString(),
+    };
 
-      setConfirmedBooking(newBooking);
-      setIsSubmitting(false);
-      onBookingConfirmed(newBooking);
-    }, 700);
+    try {
+      const autoRes = await triggerBookingAutomation(newBooking, property);
+      setAutomationResult(autoRes);
+    } catch (err) {
+      console.warn('Booking automation fallback:', err);
+    }
+
+    setConfirmedBooking(newBooking);
+    setIsSubmitting(false);
+    onBookingConfirmed(newBooking);
+  };
+
+  const handleSendDualBookingEmails = async () => {
+    if (!automationResult) return;
+    const { guestConfirmation, ownerNotification } = automationResult;
+
+    const confirmed = await requestConfirmation({
+      serviceLabel: 'Gmail',
+      title: 'Send Guest Confirmation & Owner Booking Notice via Gmail?',
+      description:
+        'Sends two separate tailored emails using your active templates: a Guest Confirmation (with smart lock PIN) to the guest, and an Owner Booking Notice (with net payout estimate) to the property owner.',
+      affectedItems: [
+        `Guest Confirmation → ${guestConfirmation.toEmail} (${guestConfirmation.subject})`,
+        `Owner Booking Notice → ${ownerNotification.toEmail} (${ownerNotification.subject})`,
+      ],
+      confirmButtonLabel: 'Send Both Emails via Gmail',
+    });
+    if (!confirmed) return;
+
+    let token = accessToken;
+    if (!token) {
+      token = await signIn();
+      if (!token) return;
+    }
+
+    setSendingDualEmails(true);
+    try {
+      await sendGmailMessage(token, {
+        to: guestConfirmation.toEmail,
+        subject: guestConfirmation.subject,
+        bodyText: guestConfirmation.body,
+      });
+      await sendGmailMessage(token, {
+        to: ownerNotification.toEmail,
+        subject: ownerNotification.subject,
+        bodyText: ownerNotification.body,
+      });
+      setDualEmailsSent(true);
+      notify({
+        type: 'success',
+        title: 'Guest Confirmation & Owner Notice Sent',
+        detail: `Delivered separate emails to ${guestConfirmation.toEmail} and ${ownerNotification.toEmail}.`,
+      });
+    } catch (err) {
+      handleApiError(err, 'Failed to send booking emails via Gmail.');
+    } finally {
+      setSendingDualEmails(false);
+    }
   };
 
   const handleSyncConfirmedBookingToCalendar = async () => {
@@ -231,6 +291,101 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </button>
                 )}
               </div>
+
+              {/* Automated Checkout Cleaning & Distinct Owner/Guest Templates */}
+              {automationResult && (
+                <div className="max-w-md mx-auto text-left space-y-3">
+                  {/* Auto-created Checkout Cleaning Task */}
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-1">
+                    <div className="font-bold text-amber-950 flex items-center gap-1.5">
+                      <ClipboardCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>Checkout Cleaning Task Auto-Scheduled ({automationResult.cleaningTask.scheduledDate})</span>
+                    </div>
+                    <p className="text-amber-900/80 leading-snug">
+                      {automationResult.managerTask
+                        ? `Created unassigned task #${automationResult.cleaningTask.id} on checkout date and queued Manager Assignment Task #${automationResult.managerTask.id} so the Property Manager can assign an active cleaner.`
+                        : `Auto-assigned task #${automationResult.cleaningTask.id} to ${automationResult.cleaningTask.assignedMemberName}.`}
+                    </p>
+                  </div>
+
+                  {/* Separate Guest Confirmation vs Owner Notice Preview */}
+                  <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                    <div className="flex border-b border-slate-200 text-xs font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewEmailTab('guest')}
+                        className={`flex-1 py-2 px-3 transition-colors ${
+                          previewEmailTab === 'guest'
+                            ? 'bg-sky-50 text-sky-800 border-b-2 border-sky-600'
+                            : 'text-slate-500 hover:bg-slate-50'
+                        }`}
+                      >
+                        Guest Confirmation
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewEmailTab('owner')}
+                        className={`flex-1 py-2 px-3 transition-colors ${
+                          previewEmailTab === 'owner'
+                            ? 'bg-emerald-50 text-emerald-800 border-b-2 border-emerald-600'
+                            : 'text-slate-500 hover:bg-slate-50'
+                        }`}
+                      >
+                        Owner Booking Notice
+                      </button>
+                    </div>
+                    <div className="p-3 text-[11px] space-y-1 max-h-36 overflow-y-auto bg-slate-50/50">
+                      {previewEmailTab === 'guest' ? (
+                        <>
+                          <div className="font-bold text-slate-800">
+                            To: {automationResult.guestConfirmation.toEmail}
+                          </div>
+                          <div className="font-semibold text-sky-800">
+                            {automationResult.guestConfirmation.subject}
+                          </div>
+                          <pre className="whitespace-pre-wrap font-sans text-slate-600 pt-1">
+                            {automationResult.guestConfirmation.body}
+                          </pre>
+                        </>
+                      ) : (
+                        <>
+                          <div className="font-bold text-slate-800">
+                            To: {automationResult.ownerNotification.toEmail}
+                          </div>
+                          <div className="font-semibold text-emerald-800">
+                            {automationResult.ownerNotification.subject}
+                          </div>
+                          <pre className="whitespace-pre-wrap font-sans text-slate-600 pt-1">
+                            {automationResult.ownerNotification.body}
+                          </pre>
+                        </>
+                      )}
+                    </div>
+                    <div className="p-2.5 border-t border-slate-200 bg-white">
+                      {dualEmailsSent ? (
+                        <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-700 py-1">
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Both Guest Confirmation &amp; Owner Notice Sent via Gmail</span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={sendingDualEmails}
+                          onClick={handleSendDualBookingEmails}
+                          className="w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        >
+                          {sendingDualEmails ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Mail className="w-3.5 h-3.5 text-amber-400" />
+                          )}
+                          <span>Send Guest Confirmation &amp; Owner Notice via Gmail</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="p-4 bg-slate-50 rounded-xl text-xs text-slate-600 text-left max-w-md mx-auto space-y-1.5 border border-slate-200">
                 <div className="flex justify-between font-bold text-slate-900">

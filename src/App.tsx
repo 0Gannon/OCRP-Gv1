@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { UserRole, Property, Booking, ChannelStatus } from './types';
 import { INITIAL_PROPERTIES, INITIAL_BOOKINGS, INITIAL_CHANNELS } from './data/mockData';
 import { WorkspaceProvider } from './context/WorkspaceContext';
+import { OpsAuthProvider } from './context/OpsAuthContext';
 import { Navbar } from './components/Navbar';
 import { HeroSearch } from './components/HeroSearch';
 import { PropertyList } from './components/PropertyList';
@@ -14,6 +15,8 @@ import { OwnersPortal } from './components/OwnersPortal';
 import { LocalGuidePage } from './components/LocalGuidePage';
 import { GuestHubModal } from './components/GuestHubModal';
 import { WorkspaceHub } from './components/WorkspaceHub';
+import { OperationsStudio } from './components/OperationsStudio';
+import { CrewPortal } from './components/CrewPortal';
 import { Footer } from './components/Footer';
 import { 
   Building2, 
@@ -21,7 +24,9 @@ import {
   ShieldCheck, 
   Home, 
   KeyRound, 
-  CalendarCheck
+  CalendarCheck,
+  Sparkles,
+  Wrench
 } from 'lucide-react';
 
 function AppShell() {
@@ -146,7 +151,14 @@ function AppShell() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         currentRole={currentRole}
-        onRoleChange={(role) => setCurrentRole(role)}
+        onRoleChange={(role) => {
+          setCurrentRole(role);
+          if (role === 'Cleaner' || role === 'Maintenance Tech') {
+            setCurrentTab('crew-portal');
+          } else if (role === 'Admin') {
+            setCurrentTab('ops-studio');
+          }
+        }}
         onOpenGuestHub={() => setIsGuestHubOpen(true)}
         confirmedBookingsCount={bookings.length}
       />
@@ -159,13 +171,17 @@ function AppShell() {
             {currentRole === 'Host' && <UserCheck className="w-3.5 h-3.5 text-indigo-400" />}
             {currentRole === 'Property Owner' && <Building2 className="w-3.5 h-3.5 text-amber-400" />}
             {currentRole === 'Admin' && <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />}
+            {currentRole === 'Cleaner' && <Sparkles className="w-3.5 h-3.5 text-sky-400" />}
+            {currentRole === 'Maintenance Tech' && <Wrench className="w-3.5 h-3.5 text-orange-400" />}
             Viewing as {currentRole}:
           </span>
           <span className="text-slate-400 text-[11px]">
             {currentRole === 'Guest' && 'Browse vacation homes, smart lock PINs, and local Ocean City dining guide.'}
             {currentRole === 'Host' && 'Operations mode: Dispatch Google Tasks & Gmail work orders, manage turnovers & unit calendars.'}
             {currentRole === 'Property Owner' && 'Owner portal: View your Google Docs contract, unit Google Calendar, revenue statements & owner stays.'}
-            {currentRole === 'Admin' && 'Master control: Google Drive unit folders, Sheets exports, Calendar sync, Tasks, Gmail & Meet.'}
+            {currentRole === 'Admin' && 'Master control: Contract & template builder, custom groups, automated routing, crew dispatch & Google Workspace.'}
+            {currentRole === 'Cleaner' && 'Cleaner Portal: Dedicated login, turnover schedule calendar, checklists, messaging & notifications.'}
+            {currentRole === 'Maintenance Tech' && 'Maintenance Tech Portal: Dedicated login, work order calendar, checklists, messaging & notifications.'}
           </span>
         </div>
 
@@ -270,6 +286,21 @@ function AppShell() {
           />
         )}
 
+        {currentTab === 'ops-studio' && (
+          <OperationsStudio
+            properties={properties}
+            onSwitchToCrewPortal={() => handleNavigateTab('crew-portal')}
+          />
+        )}
+
+        {currentTab === 'crew-portal' && (
+          <CrewPortal
+            preferredRole={
+              currentRole === 'Maintenance Tech' ? 'Maintenance Tech' : 'Cleaner'
+            }
+          />
+        )}
+
         {currentTab === 'workspace' && (
           <WorkspaceHub
             properties={properties}
@@ -318,7 +349,9 @@ function AppShell() {
 export default function App() {
   return (
     <WorkspaceProvider>
-      <AppShell />
+      <OpsAuthProvider>
+        <AppShell />
+      </OpsAuthProvider>
     </WorkspaceProvider>
   );
 }

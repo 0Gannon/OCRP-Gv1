@@ -1138,3 +1138,57 @@ export async function appendContractSignatureToDoc(
 
   return await readGoogleDocContract(accessToken, documentId);
 }
+
+export async function createContractFromTemplateDoc(
+  accessToken: string,
+  params: {
+    title: string;
+    bodyText: string;
+    unitName: string;
+    ownerEmail?: string;
+  }
+): Promise<ContractDocDetail> {
+  const created = await googleFetch<{ documentId: string; title: string }>(
+    'https://docs.googleapis.com/v1/documents',
+    accessToken,
+    {
+      method: 'POST',
+      body: JSON.stringify({ title: params.title }),
+    }
+  );
+
+  await googleFetch(
+    `https://docs.googleapis.com/v1/documents/${created.documentId}:batchUpdate`,
+    accessToken,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: [
+          {
+            insertText: {
+              location: { index: 1 },
+              text: params.bodyText + '\n',
+            },
+          },
+        ],
+      }),
+    }
+  );
+
+  try {
+    const unitFolder = await ensureUnitDriveFolder(accessToken, params.unitName);
+    await moveFileToDriveFolder(accessToken, created.documentId, unitFolder.unitFolderId);
+  } catch (err) {
+    console.warn('Could not move custom contract doc into unit Drive folder:', err);
+  }
+
+  if (params.ownerEmail && params.ownerEmail.includes('@')) {
+    try {
+      await shareDriveFileWithEmail(accessToken, created.documentId, params.ownerEmail, 'commenter');
+    } catch (err) {
+      console.warn('Could not share custom contract doc with owner:', err);
+    }
+  }
+
+  return await readGoogleDocContract(accessToken, created.documentId);
+}

@@ -17,7 +17,9 @@ import {
   Menu,
   X,
   FolderKanban,
-  LogOut
+  LogOut,
+  FileText,
+  Wrench
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -44,7 +46,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     { role: 'Guest', label: 'Guest', desc: 'Browse, book, and access digital guide', icon: Home, color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
     { role: 'Host', label: 'Host', desc: 'Manage turnovers, messages & operations', icon: UserCheck, color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
     { role: 'Property Owner', label: 'Property Owner', desc: 'Payouts, contracts, calendar & owner stays', icon: Building2, color: 'bg-amber-50 text-amber-800 border-amber-200' },
-    { role: 'Admin', label: 'Admin', desc: 'Workspace ops, channel sync & full control', icon: ShieldCheck, color: 'bg-purple-50 text-purple-700 border-purple-200' },
+    { role: 'Admin', label: 'Admin', desc: 'Contract builder, groups, routing & full control', icon: ShieldCheck, color: 'bg-purple-50 text-purple-700 border-purple-200' },
+    { role: 'Cleaner', label: 'Cleaner', desc: 'Turnover calendar, checklists, chat & alerts', icon: Sparkles, color: 'bg-sky-50 text-sky-800 border-sky-200' },
+    { role: 'Maintenance Tech', label: 'Maintenance Tech', desc: 'Work orders, calendar, messaging & alerts', icon: Wrench, color: 'bg-orange-50 text-orange-800 border-orange-200' },
   ];
 
   const navLinks = [
@@ -52,6 +56,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'smart-tech', label: 'Smart Tech', icon: Cpu },
     { id: 'booking-management', label: 'Bookings', badge: 'Sync', icon: CalendarCheck },
     { id: 'owners-portal', label: 'Owners', icon: Building2 },
+    { id: 'ops-studio', label: 'Ops Studio', badge: 'Admin', icon: FileText },
+    { id: 'crew-portal', label: 'Crew Portal', icon: Wrench },
     { id: 'workspace', label: 'Workspace', badge: 'Google', icon: FolderKanban },
     { id: 'local-guide', label: 'OC Guide', icon: Compass },
   ];

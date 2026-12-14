@@ -1,4 +1,4 @@
-export type UserRole = 'Guest' | 'Host' | 'Property Owner' | 'Admin';
+export type UserRole = 'Guest' | 'Host' | 'Property Owner' | 'Admin' | 'Cleaner' | 'Maintenance Tech';
 
 export interface PropertyImage {
   url: string;
@@ -150,4 +150,150 @@ export interface OwnerStatement {
   occupancyRate: number;
   bookedNights: number;
   averageDailyRate: number;
+}
+
+export type TemplateCategory =
+  | 'contract'
+  | 'owner_booking_notification'
+  | 'guest_booking_confirmation'
+  | 'owner_comm'
+  | 'guest_comm'
+  | 'cleaning_template'
+  | 'maintenance_template';
+
+export interface OpsTemplate {
+  id: string;
+  name: string;
+  category: TemplateCategory;
+  subject: string;
+  body: string;
+  checklist?: string[];
+  isDefault: boolean;
+  updatedAt: string;
+}
+
+export interface GroupMember {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  roleTag: string;
+  active: boolean;
+  specialties?: string[];
+  propertyIds?: string[];
+}
+
+export interface ContactGroup {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  routingCapability: 'None' | 'Cleaning' | 'Maintenance' | 'Owner' | 'Guest' | 'Vendor';
+  isSystem?: boolean;
+  members: GroupMember[];
+  createdAt: string;
+}
+
+export interface RoutingRule {
+  id: string;
+  name: string;
+  requestType: 'Cleaning' | 'Maintenance';
+  triggerSource: 'BookingCheckout' | 'ManualRequest' | 'Any';
+  priorityMatch: 'Any' | 'Standard' | 'Urgent';
+  keywordMatch: string;
+  targetGroupId: string;
+  assignmentMode: 'ManagerQueue' | 'AutoRoundRobin' | 'SpecificMember';
+  specificMemberId?: string;
+  templateId: string;
+  enabled: boolean;
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface OpsTask {
+  id: string;
+  type: 'Cleaning' | 'Maintenance' | 'ManagerAssignment';
+  propertyId: string;
+  propertyTitle: string;
+  propertyAddress: string;
+  bookingId?: string;
+  linkedTaskId?: string;
+  title: string;
+  description: string;
+  scheduledDate: string;
+  scheduledTime: string;
+  priority: 'Standard' | 'Urgent';
+  status: 'Unassigned' | 'Assigned' | 'In Progress' | 'Completed';
+  targetGroupId: string;
+  assignedMemberId?: string;
+  assignedMemberName?: string;
+  assignedMemberEmail?: string;
+  templateId?: string;
+  checklist: ChecklistItem[];
+  completionNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OpsMessage {
+  id: string;
+  taskId?: string;
+  participantEmail: string;
+  senderName: string;
+  senderEmail: string;
+  senderRole: 'Admin' | 'Property Manager' | 'Cleaner' | 'Maintenance Tech';
+  body: string;
+  createdAt: string;
+}
+
+export interface OpsNotification {
+  id: string;
+  recipientEmail: string;
+  recipientRole: 'Manager' | 'Cleaner' | 'Maintenance Tech' | 'Owner' | 'Guest';
+  title: string;
+  body: string;
+  category: 'Assignment' | 'TaskUpdate' | 'Booking' | 'Message';
+  relatedTaskId?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface OpsSessionUser {
+  accountId: string;
+  name: string;
+  email: string;
+  role: 'Admin' | 'Cleaner' | 'Maintenance Tech';
+  memberId?: string;
+}
+
+export interface CrewDirectoryEntry {
+  id: string;
+  name: string;
+  email: string;
+  role: 'Cleaner' | 'Maintenance Tech';
+  hasAccount: boolean;
+}
+
+export interface BookingAutomationResult {
+  cleaningTask: OpsTask;
+  managerTask: OpsTask | null;
+  matchedRuleName: string;
+  ownerNotification: {
+    templateName: string;
+    toEmail: string;
+    toName: string;
+    subject: string;
+    body: string;
+  };
+  guestConfirmation: {
+    templateName: string;
+    toEmail: string;
+    toName: string;
+    subject: string;
+    body: string;
+  };
 }
