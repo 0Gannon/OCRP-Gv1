@@ -1,0 +1,7 @@
+{
+  "name": "OC Rental Pro",
+  "description": "Premier vacation rental management in Ocean City, MD and coastal Delmarva. Features smart AI search routing, real-time multi-channel booking sync, guest and owner portals, local coastal guide, and smart home tech installation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
